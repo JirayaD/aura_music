@@ -1,3 +1,8 @@
+# Suppress harmless NotOpenSSLWarning on systems with LibreSSL
+# This must be set before any imports that might import urllib3 (e.g., ytmusicapi, yt_dlp)
+import warnings
+warnings.filterwarnings("ignore", module="urllib3")
+
 import os
 import uuid
 import logging
