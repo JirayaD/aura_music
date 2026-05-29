@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v3
+
+    # Set up Python
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.9'
+
+    # Set up Flutter
+    - name: Set up Flutter
+      uses: subosito/flutter-action@v2
+      with:
+        flutter-version: '3.7.0'
+        channel: 'stable'
+
+    # Install backend dependencies
+    - name: Install backend dependencies
+      run: |
+        cd aura_music/backend
+        python -m pip install --upgrade pip
+        pip install fastapi uvicorn ytmusicapi yt-dlp
+
+    # Install frontend dependencies
+    - name: Install frontend dependencies
+      run: |
+        cd aura_music/frontend
+        flutter pub get
+
+    # Run frontend tests
+    - name: Run frontend tests
+      run: |
+        cd aura_music/frontend
+        flutter test
+
+    # Build frontend web
+    - name: Build frontend web
+      run: |
+        cd aura_music/frontend
+        flutter build web --release
+
+    # Backend smoke test: start server and check endpoints
+    - name: Backend smoke test
+      run: |
+        cd aura_music/backend
+        # Start the server in the background
+        nohup python main.py > server.log 2>&1 &
+        SERVER_PID=$!
+        # Wait for server to start
+        sleep 10
+        # Check if server is running and responding
+        curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8000/trending | grep -q "200"
+        if [ $? -eq 0 ]; then
+          echo "Backend smoke test passed"
+        else
+          echo "Backend smoke test failed"
+          cat server.log
+          exit 1
+        fi
+        # Kill the server
+        kill $SERVER_PID

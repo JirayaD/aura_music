@@ -1,1 +1,61 @@
-/backend/.venv/
+# Logs
+*.log
+backend/backend.log
+
+# Virtual environments
+venv/
+ENV/
+.venv/
+env/
+backend/.venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Flutter
+flutter/
+**/ios/**.symlinks
+**/ios/Flutter/Flutter.podspec
+.dart_tool/
+.packages
+**/android/**/build/
+**/ios/**/Pods/
+**/ios/**/.symlinks
+**/ios/**/Flutter/Flutter.podspec
+# web/
+# build/
+# .flutter-plugins
+
+# Misc
+*.pub-cache/
+*.tmp*
+*.tmp**
+
+# Bundle asset bundles
+*.bundle
+
+# Dart
+.dart_tool/
+.packages
+
+# Node
+node_modules/
+npm-debug.log*
+
+# Deno
+deno_dir/
+
+# Backup files
+*~
+
+# Miscellaneous
+coverage/
+tmp/
+.temp/

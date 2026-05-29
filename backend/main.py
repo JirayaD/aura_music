@@ -1,10 +1,15 @@
 import os
 import uuid
+import logging
 from fastapi import FastAPI, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from ytmusicapi import YTMusic
 import yt_dlp
+
+# Configure logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 app = FastAPI(title="Aura Music Engine")
 yt = YTMusic()
@@ -53,9 +58,11 @@ def parse_tracks(results):
                 "artist": artist_name,
                 "cover_url": cover_url
             })
-        except Exception:
+        except Exception as e:
             # Skip malformed tracks but continue processing others
+            logger.warning(f"Skipping malformed track: {e}")
             continue
+    logger.info(f"Parsed {len(formatted_tracks)} tracks from {len(results)} results")
     return formatted_tracks
 
 @app.get("/trending")
@@ -72,6 +79,7 @@ def search_music(q: str):
 async def stream_audio(video_id: str, background_tasks: BackgroundTasks):
     # Validate video_id YouTube ID format (basic validation)
     if not video_id or len(video_id) != 11 or not all(c.isalnum() or c in ['-', '_'] for c in video_id):
+        logger.warning(f"Invalid video ID provided: {video_id}")
         raise HTTPException(status_code=400, detail="Invalid video ID")
 
     # Generate unique filename to prevent race conditions
@@ -85,16 +93,28 @@ async def stream_audio(video_id: str, background_tasks: BackgroundTasks):
     }
 
     try:
+        logger.info(f"Starting download for video ID: {video_id}")
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             ydl.download([f"https://www.youtube.com/watch?v={video_id}"])
 
+        # Check if file was created
+        if not os.path.exists(file_name):
+            logger.error(f"Download completed but file not found: {file_name}")
+            raise HTTPException(status_code=500, detail="Audio file not found after download")
+
+        logger.info(f"Download completed successfully: {file_name}")
         # Delete the file immediately after serving it to save space
         background_tasks.add_task(os.remove, file_name)
 
         return FileResponse(file_name, media_type="audio/mp4")
 
     except Exception as e:
+        logger.error(f"Error streaming audio for video ID {video_id}: {str(e)}")
         # Clean up file if it was created
         if os.path.exists(file_name):
-            os.remove(file_name)
-        raise HTTPException(status_code=500, detail=str(e))
+            try:
+                os.remove(file_name)
+                logger.info(f"Cleaned up temporary file: {file_name}")
+            except Exception as cleanup_error:
+                logger.error(f"Error cleaning up file {file_name}: {str(cleanup_error)}")
+        raise HTTPException(status_code=500, detail="Internal server error")

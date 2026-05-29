@@ -1,8 +1,30 @@
 import 'dart:ui';
 import 'dart:convert';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:audioplayers/audioplayers.dart';
+
+// Configure logging utility
+class Logger {
+  static void info(String message) {
+    print('[INFO] $message');
+  }
+
+  static void warning(String message) {
+    print('[WARNING] $message');
+  }
+
+  static void error(String message, [Object? error, StackTrace? stackTrace]) {
+    print('[ERROR] $message');
+    if (error != null) {
+      print(error);
+    }
+    if (stackTrace != null) {
+      print(stackTrace);
+    }
+  }
+}
 
 void main() {
   runApp(const AuraMusicApp());
@@ -44,6 +66,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   @override
   void initState() {
     super.initState();
+    Logger.info('Initializing DiscoverScreen');
     fetchTrendingMusic();
     _audioPlayer.onPlayerStateChanged.listen((state) {
       setState(() {
@@ -55,6 +78,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       });
     });
     _audioPlayer.onPlayerComplete.listen((event) {
+      Logger.info('Audio playback completed');
       setState(() {
         _isPlaying = false;
         _isAudioLoading = false;
@@ -66,6 +90,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       // We don't need to check the event level here since errors come through onError
       // This is just for regular log messages
     }, onError: (error) {
+      Logger.error('Audio playback error', error);
       setState(() {
         _isAudioLoading = false;
         // Optionally show error to user
@@ -80,22 +105,30 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   }
 
   Future<void> fetchTrendingMusic() async {
+    Logger.info('Fetching trending music from backend');
     try {
-      final response = await http.get(Uri.parse('http://127.0.0.1:8000/trending'));
+      final response = await http.get(
+        Uri.parse('http://127.0.0.1:8000/trending'),
+      ).timeout(const Duration(seconds: 10));
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
+        Logger.info('Successfully fetched trending music');
         setState(() {
           _tracks = data['tracks'];
           _isLoading = false;
         });
+      } else {
+        Logger.warning('Backend returned non-200 status: ${response.statusCode}');
+        setState(() => _isLoading = false);
       }
     } catch (e) {
-      print("🚨 FLUTTER ERROR: $e");
+      Logger.error('Error fetching trending music', e);
       setState(() => _isLoading = false);
     }
   }
 
   Future<void> _playTrack(String videoId) async {
+    Logger.info('Starting playback for track: $videoId');
     setState(() {
       _isAudioLoading = true;
       _currentTrackId = videoId;
@@ -104,8 +137,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       await _audioPlayer.stop(); // Stop any current playback
       final url = 'http://127.0.0.1:8000/stream/$videoId';
       await _audioPlayer.play(UrlSource(url));
-    } catch (e) {
-      print("Error playing track: $e");
+      Logger.info('Playback started successfully for track: $videoId');
+    } on Exception catch (e) {
+      Logger.error('Error playing track: $videoId', e);
       setState(() {
         _isAudioLoading = false;
       });
@@ -227,14 +261,20 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            _tracks.firstWhere((t) => t['id'] == _currentTrackId, orElse: () => {'title': 'Loading'})['title'],
+                                            _currentTrackId != null &&
+                                                    _tracks.any((t) => t['id'] == _currentTrackId)
+                                                ? _tracks.firstWhere((t) => t['id'] == _currentTrackId)['title']
+                                                : 'Unknown Track',
                                             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                           ),
                                           SizedBox(height: 2),
                                           Text(
-                                            _tracks.firstWhere((t) => t['id'] == _currentTrackId, orElse: () => {'artist': 'Unknown Artist'})['artist'],
+                                            _currentTrackId != null &&
+                                                    _tracks.any((t) => t['id'] == _currentTrackId)
+                                                ? _tracks.firstWhere((t) => t['id'] == _currentTrackId)['artist']
+                                                : 'Unknown Artist',
                                             style: const TextStyle(color: Colors.grey, fontSize: 13),
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
